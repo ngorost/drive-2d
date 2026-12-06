@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Drive 2D">
+<meta name="theme-color" content="#15171c">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<title>Drive 2D</title>
+<style>
+/* Fuentes incluidas en el juego (funciona sin conexión) */
+@font-face{font-family:'Barlow';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/barlow-400.woff2) format('woff2')}
+@font-face{font-family:'Barlow';font-style:normal;font-weight:600;font-display:swap;src:url(fonts/barlow-600.woff2) format('woff2')}
+@font-face{font-family:'Barlow Condensed';font-style:normal;font-weight:600;font-display:swap;src:url(fonts/barlowc-600.woff2) format('woff2')}
+@font-face{font-family:'Barlow Condensed';font-style:normal;font-weight:800;font-display:swap;src:url(fonts/barlowc-800.woff2) format('woff2')}
+@font-face{font-family:'Barlow Condensed';font-style:italic;font-weight:800;font-display:swap;src:url(fonts/barlowc-800i.woff2) format('woff2')}
+/*
+VOICE: arcade de carreras de los 90, alegre y directo.
+IDEA: el juego vive dentro de un muro de boxes: paneles de carbono, rojo de bandera y amarillo de señal.
+PICTURE: la propia carrera con IA corriendo detrás del menú.
+COLOUR and TYPE: asfalto #15171c, rojo #e5302a, amarillo #ffc61a; Barlow Condensed cursiva para títulos, Barlow para texto.
+LAYOUT: pantalla completa apaisada; menú a la izquierda, carrera al fondo; controles en las esquinas inferiores.
+*/
+:root{--bg:#15171c;--panel:#1d2027;--panel2:#262a33;--line:#343945;--ink:#f3f4f6;--mute:#a3a9b6;--red:#e5302a;--yel:#ffc61a;--grn:#2fc26b;
+  --sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,'Segoe UI',Arial,sans-serif;overflow:hidden;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;touch-action:manipulation}
+#game{position:fixed;inset:0;width:100%;height:100%;display:block;background:#2b3a22;touch-action:none}
+#hud{touch-action:none}
+h1,h2,h3,.cond{font-family:'Barlow Condensed','Arial Narrow',Arial,sans-serif;margin:0;line-height:1.05}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.screen{position:fixed;inset:0;display:none;padding:calc(14px + var(--st)) calc(16px + var(--sr)) calc(14px + var(--sb)) calc(16px + var(--sl));overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;
+  background:linear-gradient(180deg,rgba(17,19,24,.94),rgba(17,19,24,.97))}
+.screen.on{display:block}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:10px 20px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);
+  font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:800;font-style:italic;font-size:21px;letter-spacing:.01em}
+.btn:active{transform:translateY(1px);filter:brightness(1.15)}
+.btn.pri{background:var(--red);border-color:#ff5a4f;box-shadow:0 4px 0 #8f1913}
+.btn.yel{background:var(--yel);color:#1a1a1a;border-color:#ffe07a;box-shadow:0 4px 0 #9a7300}
+.btn.sm{min-height:44px;font-size:18px;padding:8px 14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.top{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.top h2{font-size:30px;font-style:italic;font-weight:800}
+.back{width:46px;height:46px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);font-size:24px;font-weight:800;flex:none}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.lbl{font-size:14px;color:var(--mute);margin:12px 0 6px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{min-height:44px;padding:6px 14px;border-radius:9px;background:var(--panel2);border:1px solid var(--line);font-weight:600}
+.seg button.on{background:var(--ink);color:#111;border-color:var(--ink)}
+.swatches{display:flex;flex-wrap:wrap;gap:8px}
+.swatches button{width:40px;height:40px;border-radius:50%;border:3px solid transparent;box-shadow:inset 0 0 0 2px rgba(0,0,0,.35)}
+.swatches button.on{border-color:var(--yel)}
+input[type=range]{width:100%;max-width:420px;accent-color:var(--red);height:32px}
+.val{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:24px;font-style:italic;margin-left:8px}
+.flag{width:30px;height:20px;border-radius:3px;box-shadow:0 0 0 1px rgba(0,0,0,.4);flex:none;object-fit:cover}
+.note{font-size:14px;color:var(--mute)}
+.cols{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px}
+@media (max-width:720px){.cols{grid-template-columns:minmax(0,1fr)}}
+
+/* Menú principal */
+#sMenu{background:linear-gradient(90deg,rgba(14,15,19,.92) 0%,rgba(14,15,19,.72) 38%,rgba(14,15,19,0) 70%)}
+.logo{font-size:clamp(54px,10vw,96px);font-style:italic;font-weight:800;letter-spacing:-.01em;line-height:.9}
+.logo b{color:var(--red)}
+.logo i{color:var(--yel);font-style:italic}
+.tag{font-size:17px;color:#d3d6dc;margin:8px 0 18px}
+.menu{display:flex;flex-direction:column;gap:10px;max-width:320px}
+.menu .btn{justify-content:flex-start;font-size:24px;min-height:54px}
+.stripe{height:6px;width:150px;margin-top:10px;background:repeating-linear-gradient(90deg,var(--red) 0 16px,#fff 16px 32px);border-radius:2px}
+.lead{position:absolute;right:calc(16px + var(--sr));bottom:calc(14px + var(--sb));text-align:right;font-size:14px;color:#e8e8e8;text-shadow:0 1px 3px #000}
+
+/* Tarjetas de circuito */
+.tracks{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.tcard{position:relative;border-radius:12px;overflow:hidden;background:var(--panel);border:2px solid var(--line);text-align:left;padding:0}
+.tcard.on{border-color:var(--yel);box-shadow:0 0 0 2px var(--yel)}
+.tcard canvas{display:block;width:100%;height:92px}
+.tcard .tn{display:flex;align-items:center;gap:8px;padding:8px 10px 10px}
+.tcard .tn b{font-family:'Barlow Condensed',sans-serif;font-size:19px;font-style:italic;line-height:1}
+.tcard .tn small{display:block;color:var(--mute);font-size:13px}
+.tcard .del{position:absolute;top:6px;right:6px;width:34px;height:34px;border-radius:8px;background:rgba(0,0,0,.6);font-weight:800}
+
+/* Previa de carrera */
+.gphead{display:flex;align-items:center;gap:14px;margin-bottom:10px}
+.gphead .flag{width:60px;height:40px}
+.gphead h2{font-size:clamp(28px,5vw,44px);font-style:italic;font-weight:800}
+.wx{display:flex;flex-wrap:wrap;gap:16px;margin:10px 0}
+.wx div{display:flex;align-items:center;gap:8px;font-weight:600}
+.wx svg{width:30px;height:30px}
+.tyrepick{display:flex;gap:10px;flex-wrap:wrap}
+.tyre{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;background:var(--panel2);border:2px solid var(--line);text-align:left;min-height:64px}
+.tyre.on{border-color:var(--yel)}
+.tyre i{width:34px;height:34px;border-radius:50%;background:#1a1a1a;border:6px solid currentColor;flex:none;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:12px;color:inherit}
+.tyre small{display:block;color:var(--mute);font-size:13px}
+.preview{width:100%;height:220px;border-radius:12px;display:block}
+
+/* Tablas */
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{font-weight:600;color:var(--mute);text-align:left;font-size:13px;padding:4px 6px;border-bottom:1px solid var(--line)}
+td{padding:7px 6px;border-bottom:1px solid #2a2e37;white-space:nowrap}
+th.n{text-align:right}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.me td{background:rgba(255,198,26,.14)}
+.chip{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:7px;vertical-align:-1px;box-shadow:0 0 0 1px rgba(0,0,0,.5)}
+.scroll{overflow-x:auto}
+.cal{display:flex;flex-direction:column;gap:6px}
+.cal div{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:8px;background:var(--panel2)}
+.cal div.next{outline:2px solid var(--yel)}
+.cal div.done{opacity:.65}
+.cal span{flex:1}
+
+/* HUD */
+#hud{position:fixed;inset:0;display:none;pointer-events:none}
+#hud.on{display:block}
+#hud .tl{position:absolute;left:calc(10px + var(--sl));top:calc(8px + var(--st));display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.pill{background:rgba(15,16,20,.78);border-radius:10px;padding:4px 12px;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-style:italic;font-size:22px;line-height:1.2;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.pill small{font-size:15px;color:var(--mute);margin-left:2px}
+.pos{font-size:34px;padding:2px 14px}
+.board{background:rgba(15,16,20,.72);border-radius:10px;padding:4px 0;font-size:13px;min-width:170px}
+.board div{display:flex;align-items:center;gap:6px;padding:1px 10px}
+.board div b{width:18px;text-align:right;font-family:'Barlow Condensed',sans-serif;font-size:15px}
+.board div span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board div em{font-style:normal;color:var(--mute);font-variant-numeric:tabular-nums}
+.board div.me{background:rgba(255,198,26,.22)}
+.board .pit{color:var(--yel);font-weight:600}
+#mini{position:absolute;right:calc(10px + var(--sr));top:calc(8px + var(--st));width:130px;height:110px;background:rgba(15,16,20,.6);border-radius:12px}
+#hud .tr2{position:absolute;right:calc(148px + var(--sr));top:calc(8px + var(--st));display:flex;gap:8px;align-items:flex-start;pointer-events:auto}
+.tyrebox{display:flex;align-items:center;gap:8px;background:rgba(15,16,20,.78);border-radius:10px;padding:5px 10px}
+.tyrebox i{width:28px;height:28px;border-radius:50%;background:#1a1a1a;border:5px solid #e8322f;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:11px}
+.wear{width:64px;height:8px;border-radius:4px;background:#3a3f4a;overflow:hidden}
+.wear div{height:100%;background:var(--grn);border-radius:4px}
+.wtxt{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:18px;min-width:40px}
+.hbtn{pointer-events:auto;min-width:56px;min-height:44px;border-radius:10px;background:rgba(15,16,20,.78);font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:20px;font-style:italic;padding:0 12px}
+.hbtn.req{background:var(--yel);color:#111}
+#lights{position:absolute;left:50%;top:22%;transform:translateX(-50%);display:none;gap:10px;background:#111;padding:10px 14px;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+#lights.on{display:flex}
+#lights i{width:34px;height:34px;border-radius:50%;background:#3a1010;box-shadow:inset 0 -3px 6px rgba(0,0,0,.5)}
+#lights i.lit{background:radial-gradient(circle at 40% 35%,#ff8a7a,#e5170c 60%);box-shadow:0 0 16px #ff2a12}
+#hSplit{position:absolute;left:50%;bottom:calc(14px + var(--sb));transform:translateX(-50%);display:flex;align-items:center;gap:9px;font-size:20px;opacity:0;transition:opacity .25s;white-space:nowrap}
+#hSplit.on{opacity:1}
+#hSplit b{color:var(--yel)}
+#hSplit .chip{width:10px;height:10px;margin:0}
+#hSplit .d{font-variant-numeric:tabular-nums}
+#hSplit .d.g{color:var(--grn)}#hSplit .d.r{color:var(--red)}#hSplit .d.x{color:var(--mute)}
+#hSplit small{font-size:13px;font-style:normal;font-weight:600}
+#msg{position:absolute;left:50%;top:36%;transform:translate(-50%,-50%);text-align:center;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-style:italic;font-size:clamp(34px,7vw,64px);
+  text-shadow:0 3px 0 rgba(0,0,0,.45),0 0 24px rgba(0,0,0,.5);opacity:0;transition:opacity .25s;white-space:nowrap}
+#msg small{display:block;font-size:.45em;font-style:normal;font-weight:600}
+#msg.on{opacity:1}
+#msg .g{color:var(--grn)}#msg .r{color:var(--red)}
+.pad{position:absolute;bottom:calc(10px + var(--sb));display:flex;gap:10px;pointer-events:auto;touch-action:none}
+#padL{left:calc(10px + var(--sl))}
+#padR{right:calc(10px + var(--sr))}
+.pad div{width:clamp(70px,11vw,96px);height:clamp(70px,11vw,96px);border-radius:50%;background:rgba(15,16,20,.5);border:2px solid rgba(255,255,255,.35);display:grid;place-items:center;
+  font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:17px;color:rgba(255,255,255,.9);transition:background .06s}
+.pad div.on{background:rgba(255,255,255,.35)}
+.pad svg{width:42%;height:42%;fill:#fff}
+#padR .gas{width:clamp(84px,13vw,112px);height:clamp(84px,13vw,112px);border-color:rgba(47,194,107,.8)}
+#padR .brk{border-color:rgba(229,48,42,.8);align-self:flex-end}
+#boxPick{position:absolute;left:50%;bottom:calc(16px + var(--sb));transform:translateX(-50%);display:none;gap:8px;pointer-events:auto;background:rgba(15,16,20,.9);padding:10px;border-radius:14px;align-items:center}
+#boxPick.on{display:flex}
+#boxPick .btn{min-height:46px;font-size:18px}
+.pauseb{position:absolute;left:50%;top:calc(8px + var(--st));transform:translateX(-50%);pointer-events:auto}
+/* Pausa */
+#sPause{background:rgba(10,11,14,.82)}
+#sPause .box{max-width:360px;margin:8vh auto;display:flex;flex-direction:column;gap:10px}
+/* Editor */
+#sEditor{padding:0;background:#222}
+#sEditor .edbar .btn,#sEditor .edbar .seg button{flex:none;white-space:nowrap}
+#sEditor .edbar .seg{flex-wrap:nowrap;flex:none}
+#sEditor .edbar{position:absolute;left:0;right:0;top:0;display:flex;gap:8px;align-items:center;flex-wrap:nowrap;overflow-x:auto;touch-action:pan-x;scrollbar-width:none;padding:calc(8px + var(--st)) calc(10px + var(--sr)) 8px calc(10px + var(--sl));background:rgba(17,19,24,.92);z-index:2}
+#sEditor canvas{position:absolute;left:0;right:0;bottom:0;width:100%;touch-action:none}
+.ed-status{position:absolute;left:calc(10px + var(--sl));right:calc(10px + var(--sr));bottom:calc(10px + var(--sb));z-index:2;padding:8px 12px;border-radius:10px;background:rgba(17,19,24,.88);font-size:15px;pointer-events:none}
+.ed-status.ok{color:#8ff0b3}.ed-status.bad{color:#ff9d96}.ed-status.warn{color:var(--yel)}
+#saveDlg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;place-items:center;z-index:20;padding:16px}
+#saveDlg.on{display:grid}
+#saveDlg .card{width:min(440px,100%)}
+input[type=text],select{width:100%;min-height:46px;font:16px Barlow,sans-serif;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:8px 12px}
+@media (max-height:500px){
+  .logo{font-size:56px}.tag{font-size:15px;margin:6px 0 10px}.menu{gap:7px}.menu .btn{min-height:46px;font-size:21px}
+  .top{margin-bottom:6px}.top h2{font-size:26px}.lbl{margin:8px 0 4px}.preview{height:170px}
+}
+@media (max-width:600px){
+  #hud .tr2{right:calc(10px + var(--sr));top:calc(126px + var(--st));flex-direction:column;align-items:flex-end}
+  #mini{width:110px;height:100px}
+  .board{min-width:150px;font-size:12px}
+  .pill{font-size:19px}.pos{font-size:28px}
+  #boxPick{bottom:calc(130px + var(--sb));flex-wrap:wrap;justify-content:center;width:92%}
+}
+.tiny{font-size:13px;color:var(--mute)}
+.tb{display:none!important}
+#hud.tilt #padL [data-k=l],#hud.tilt #padL [data-k=r],#hud.tilt #padR .brk{display:none}
+#hud.tilt .tb{display:grid!important;width:clamp(84px,13vw,112px);height:clamp(84px,13vw,112px);border-color:rgba(229,48,42,.8)}
+#hud.quali #bBox,#hud.quali .tyrebox{display:none}
+.code{font-family:'Barlow Condensed',sans-serif;font-weight:800;letter-spacing:.02em;margin-right:6px}
+.board div span{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:15px;letter-spacing:.03em}
+.board{min-width:150px}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<!-- HUD de carrera -->
+<div id="hud">
+  <div class="tl">
+    <div class="row" style="gap:6px">
+      <div class="pill pos" id="hPos">P1<small>/12</small></div>
+      <div class="pill" id="hLap">V 1<small>/10</small></div>
+    </div>
+    <div class="pill" style="font-size:17px" id="hTime">0:00.000</div>
+    <div class="board" id="hBoard"></div>
+  </div>
+  <canvas id="mini"></canvas>
+  <div class="tr2">
+    <div class="tyrebox"><i id="hTyre">B</i><div><div class="wtxt" id="hWearT">100%</div><div class="wear"><div id="hWear"></div></div></div></div>
+    <button class="hbtn" id="bBox" aria-label="Pedir parada en boxes">BOX</button>
+    <button class="hbtn" id="bPause" aria-label="Pausa">II</button>
+  </div>
+  <div class="pill" id="hSplit"></div>
+  <div id="lights"><i></i><i></i><i></i><i></i><i></i></div>
+  <div id="msg"></div>
+  <div class="pad" id="padL">
+    <div data-k="l"><svg viewBox="0 0 24 24"><path d="M16 3 5 12l11 9z"/></svg></div>
+    <div data-k="r"><svg viewBox="0 0 24 24"><path d="m8 3 11 9-11 9z"/></svg></div>
+    <div class="brk tb" data-k="b">FRENO</div>
+  </div>
+  <div class="pad" id="padR">
+    <div class="brk" data-k="b">FRENO</div>
+    <div class="gas" data-k="g">GAS</div>
+  </div>
+  <div id="boxPick">
+    <span class="cond" style="font-size:20px;font-style:italic;font-weight:800;padding:0 6px">Neumático:</span>
+    <button class="btn sm" data-c="S" style="border-color:#e8322f">Blando</button>
+    <button class="btn sm" data-c="H">Duro</button>
+    <button class="btn sm" data-c="x">Cancelar</button>
+  </div>
+</div>
+
+<!-- Menú principal -->
+<section class="screen" id="sMenu">
+  <div class="logo cond">DRIVE<b>2</b><i>D</i></div>
+  <div class="stripe"></div>
+  <p class="tag">Carreras de turismos por todo el mundo. Neumáticos, boxes y temporada completa.</p>
+  <div class="menu">
+    <button class="btn pri" data-go="quick">Carrera rápida</button>
+    <button class="btn" data-go="season" id="mSeason">Temporada</button>
+    <button class="btn" data-go="editor">Editor de circuitos</button>
+    <button class="btn" data-go="settings">Ajustes</button>
+  </div>
+  <div class="lead" id="attractInfo"></div>
+</section>
+
+<!-- Carrera rápida -->
+<section class="screen" id="sQuick">
+  <div class="top"><button class="back" data-go="menu" aria-label="Volver">‹</button><h2>Carrera rápida</h2></div>
+  <div class="lbl">Circuito</div>
+  <div class="tracks" id="qTracks"></div>
+  <div class="cols" style="margin-top:6px">
+    <div>
+      <div class="lbl">Vueltas <span class="val" id="qLapsV">10</span></div>
+      <input type="range" id="qLaps" min="5" max="30" value="10">
+      <div class="lbl">Coches en pista</div>
+      <div class="seg" id="qCars"><button data-v="10">10</button><button data-v="12">12</button></div>
+      <div class="lbl">Clasificación antes de la carrera</div>
+      <div class="seg" id="qQuali"><button data-v="1">Sí, 3 vueltas</button><button data-v="0">No, salida al azar</button></div>
+    </div>
+    <div>
+      <div class="lbl">Dificultad</div>
+      <div class="seg" id="qDiff"><button data-v="easy">Fácil</button><button data-v="normal">Normal</button><button data-v="hard">Difícil</button><button data-v="expert">Experto</button></div>
+      <div class="lbl">Tu coche</div>
+      <div class="swatches" id="qColor"></div>
+    </div>
+  </div>
+  <div class="row" style="margin-top:16px"><button class="btn pri" id="qNext">Siguiente</button></div>
+</section>
+
+<!-- Configurar temporada -->
+<section class="screen" id="sSeason">
+  <div class="top"><button class="back" data-go="menu" aria-label="Volver">‹</button><h2>Nueva temporada</h2></div>
+  <div class="cols">
+    <div>
+      <div class="lbl">Número de Grandes Premios <span class="val" id="sRacesV">5</span></div>
+      <input type="range" id="sRaces" min="3" max="10" value="5">
+      <div class="lbl">Vueltas por carrera <span class="val" id="sLapsV">10</span></div>
+      <input type="range" id="sLaps" min="5" max="30" value="10">
+      <div class="lbl">Coches en pista</div>
+      <div class="seg" id="sCars"><button data-v="10">10</button><button data-v="12">12</button></div>
+      <div class="lbl">Clasificación antes de cada GP</div>
+      <div class="seg" id="sQuali"><button data-v="1">Sí, 3 vueltas</button><button data-v="0">No</button></div>
+      <div class="lbl">Circuitos</div>
+      <div class="seg" id="sPool"><button data-v="base">Oficiales</button><button data-v="all">Oficiales + míos</button></div>
+    </div>
+    <div>
+      <div class="lbl">Dificultad</div>
+      <div class="seg" id="sDiff"><button data-v="easy">Fácil</button><button data-v="normal">Normal</button><button data-v="hard">Difícil</button><button data-v="expert">Experto</button></div>
+      <div class="lbl">Tu coche</div>
+      <div class="swatches" id="sColor"></div>
+      <p class="note" style="margin-top:14px">Puntos por carrera: 25, 18, 15, 12, 10, 8, 6, 4, 2 y 1 del primero al décimo. Gana el título quien más puntos sume.</p>
+    </div>
+  </div>
+  <div class="row" style="margin-top:16px"><button class="btn pri" id="sStart">Empezar temporada</button></div>
+</section>
+
+<!-- Temporada en curso -->
+<section class="screen" id="sHub">
+  <div class="top"><button class="back" data-go="menu" aria-label="Volver">‹</button><h2 id="hubTitle">Temporada</h2></div>
+  <div class="cols">
+    <div class="card">
+      <div id="hubNext"></div>
+      <div class="lbl">Clasificación del campeonato</div>
+      <div class="scroll"><table id="hubTable"></table></div>
+    </div>
+    <div class="card">
+      <div class="lbl" style="margin-top:0">Calendario</div>
+      <div class="cal" id="hubCal"></div>
+      <div class="row" style="margin-top:14px"><button class="btn sm" id="hubQuit">Abandonar temporada</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- Previa -->
+<section class="screen" id="sPre">
+  <div class="top"><button class="back" id="preBack" aria-label="Volver">‹</button><span class="note" id="preRound"></span></div>
+  <div class="cols">
+    <div>
+      <div class="gphead"><img class="flag" id="preFlag" alt=""><div><h2 id="preName"></h2><div class="note" id="preCity"></div></div></div>
+      <div class="wx" id="preWx"></div>
+      <div class="lbl">Neumático de salida</div>
+      <div class="tyrepick" id="preTyre"></div>
+      <p class="note" id="preAdvice" style="margin-top:10px"></p>
+      <div class="row" style="margin-top:10px"><button class="btn pri" id="preGo">¡A la parrilla!</button></div>
+    </div>
+    <div><canvas class="preview" id="preMap"></canvas><p class="tiny" id="preInfo" style="margin-top:6px"></p></div>
+  </div>
+</section>
+
+<!-- Resultados -->
+<section class="screen" id="sResults">
+  <div class="top"><h2 id="resTitle">Resultados</h2></div>
+  <div class="card"><div class="scroll"><table id="resTable"></table></div></div>
+  <div class="row" style="margin-top:14px" id="resBtns"></div>
+</section>
+
+<!-- Ajustes -->
+<section class="screen" id="sSettings">
+  <div class="top"><button class="back" data-go="menu" aria-label="Volver">‹</button><h2>Ajustes</h2></div>
+  <div class="card" style="max-width:640px">
+    <div class="cols" style="gap:10px">
+      <div><div class="lbl" style="margin-top:0">Tu nombre</div><input type="text" id="setName" maxlength="24" placeholder="Tu nombre"></div>
+      <div><div class="lbl" style="margin-top:0">Iniciales (3 letras)</div><input type="text" id="setCode" maxlength="3" placeholder="ABC" style="text-transform:uppercase"></div>
+    </div>
+    <div class="lbl">Dirección</div>
+    <div class="seg" id="setSteer"><button data-v="buttons">Botones izquierda/derecha</button><button data-v="tilt">Inclinar el móvil</button></div>
+    <div id="tiltOpts">
+      <div class="lbl">Sensibilidad de la inclinación</div>
+      <div class="seg" id="setSens"><button data-v="35">Suave</button><button data-v="25">Normal</button><button data-v="17">Rápida</button></div>
+      <div class="lbl">Sentido</div>
+      <div class="seg" id="setInv"><button data-v="0">Normal</button><button data-v="1">Invertido</button></div>
+      <p class="note" id="tiltNote">Sujeta el móvil en horizontal como un volante: inclínalo a la derecha para girar a la derecha. El freno pasa al pulgar izquierdo y el gas al derecho.</p>
+    </div>
+    <div class="lbl">Cámara</div>
+    <div class="seg" id="setCam"><button data-v="fixed">Fija (norte arriba)</button><button data-v="rotate">Gira con el coche</button></div>
+    <div class="lbl">Zoom</div>
+    <div class="seg" id="setZoom"><button data-v="0.8">Lejos</button><button data-v="1">Normal</button><button data-v="1.25">Cerca</button></div>
+    <div class="lbl">Acelerador</div>
+    <div class="seg" id="setAuto"><button data-v="0">Manual</button><button data-v="1">Automático (solo frenas)</button></div>
+    <div class="lbl">Sonido de motor</div>
+    <div class="seg" id="setSound"><button data-v="1">Sí</button><button data-v="0">No</button></div>
+    <p class="note" style="margin-top:14px">Teclado en el ordenador: flechas o WASD para conducir, espacio para frenar, B para boxes y Esc para pausa.</p>
+    <p class="note" id="storeNote"></p>
+  </div>
+</section>
+
+<!-- Editor -->
+<section class="screen" id="sEditor">
+  <div class="edbar">
+    <button class="back" data-go="menu" aria-label="Volver">‹</button>
+    <button class="btn sm yel" id="edSave">Guardar</button>
+    <button class="btn sm" id="edClear">Borrar</button>
+    <button class="btn sm" id="edRev">Invertir sentido</button>
+    <div class="seg" id="edDetail"><button data-v="low">Suave</button><button data-v="mid">Normal</button><button data-v="high">Detallado</button></div>
+    <div class="seg" id="edLen"><button data-v="6500">Corto</button><button data-v="8500">Medio</button><button data-v="10500">Largo</button></div>
+  </div>
+  <canvas id="edCanvas"></canvas>
+  <div class="ed-status"></div>
+</section>
+<div id="saveDlg"><div class="card">
+  <h3 style="font-size:26px;font-style:italic">Guardar circuito</h3>
+  <div class="lbl">Nombre</div><input type="text" id="svName" maxlength="28" placeholder="Mi circuito">
+  <div class="lbl">País (decorado y clima)</div><select id="svTheme"></select>
+  <div class="row" style="margin-top:14px"><button class="btn pri sm" id="svOk">Guardar</button><button class="btn sm" id="svPlay">Guardar y correr</button><button class="btn sm" id="svCancel">Cancelar</button></div>
+</div></div>
+
+<!-- Pausa -->
+<section class="screen" id="sPause">
+  <div class="box">
+    <h2 style="font-size:40px;font-style:italic">Pausa</h2>
+    <button class="btn pri" id="pResume">Continuar</button>
+    <button class="btn" id="pRestart">Reiniciar carrera</button>
+    <button class="btn" id="pQuit">Abandonar</button>
+  </div>
+</section>
+
+<script src="js/core.js"></script>
+<script src="js/track.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/render.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/app.js"></script>
+<script>
+// Modo sin conexión: guarda el juego en el móvil la primera vez que se abre con internet.
+try {
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && window.top === window)
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+} catch (e) {}
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "Drive 2D",
+  "short_name": "Drive 2D",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#15171c",
+  "theme_color": "#15171c",
+  "start_url": "./index.html",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }]
+}
