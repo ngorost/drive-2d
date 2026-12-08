@@ -37,7 +37,7 @@
       lapsDone: -1, maxLap: -1, lapStart: 0, lastLap: null, bestLap: null, finished: false, finishT: 0, order: 0,
       stuckT: 0, offT: 0, aiOff: 0, avoid: 0, avoidT: 0, noise: 0, noiseT: 0, respawns: 0,
       thr: 0, brk: 0, wearLoad: 0,
-      curSec: [null, null], bestSec: null, secAt: {}, lapInvalid: false
+      curSec: [null, null], bestSec: null, secAt: {}
     }, o);
   };
 
@@ -233,7 +233,6 @@
     R.splitN = 16; R.splits = {};
     // Sectores: dos puntos intermedios + la meta.
     R.secB = [Math.floor(R.T.N / 3), Math.floor(R.T.N * 2 / 3)];
-    R.limit = C.W / 2 + C.KERB * 0.6 + C.CAR_W / 2; // coche entero fuera de la pista
     R.cars = opts.drivers.map((d, k) => {
       const slot = G.gridSlot(R.T, R.quali ? -1 : k);
       const car = G.makeCar({ id: k, name: d.name, code: d.code || G.initials(d.name), color: d.color, num: d.num || k + 1, human: !!d.human, skill: d.skill || 1, did: d.did });
@@ -267,24 +266,11 @@
       else if (car.finished && car.coast) { coast(R, car, dt); }
       else {
         let inp;
-        if (car.human && !car.finished) {
-          inp = { steer: pin.steer, thr: pin.thr, brk: pin.brk };
-          if (car.cutT > 0) { car.cutT -= dt; inp.thr = 0; } // penalización por atajar: sin gas un momento
-        } else inp = aiInput(car, R, dt);
+        if (car.human && !car.finished) inp = { steer: pin.steer, thr: pin.thr, brk: pin.brk };
+        else inp = aiInput(car, R, dt);
         car.thr = inp.thr; car.brk = inp.brk;
         G.stepCar(car, inp, T, R.env, dt);
         if (racing) checkPitEntry(R, car);
-        const out = racing && !car.pit && offLimits(R, car);
-        if (out && car.lapsDone >= 0 && !car.lapInvalid) {
-          car.lapInvalid = true;
-          if (car.human) R.events.push({ t: 'invalid' });
-        }
-        // En carrera, salirse por el interior de una curva (atajar) cuesta 1 s sin gas.
-        if (out && !car.wasOut && car.human && !R.quali) {
-          let ks = 0; for (let j = -15; j <= 15; j++) ks += T.ks[(car.loc.i + j + T.N) % T.N];
-          if (Math.sign(car.loc.d) === Math.sign(ks) && Math.abs(ks) > 0.02) { car.cutT = 1; R.events.push({ t: 'cut' }); }
-        }
-        car.wasOut = out;
         // Atascado o perdido fuera de pista.
         if (racing && !car.finished) {
           const off = car.surf === 'grass' || car.surf === 'gravel';
@@ -315,15 +301,6 @@
     if (R.state === 'racing' && R.cars.every(c => c.finished)) { R.state = 'done'; R.events.push({ t: 'done' }); }
   };
 
-  // Límites de pista: el coche entero fuera del asfalto y los pianos (no cuenta la calle de boxes).
-  function offLimits(R, car) {
-    const T = R.T, d = car.loc.d;
-    if (Math.abs(d) <= R.limit || car.surf === 'pit') return false;
-    const p = T.pit;
-    if (p.ok && Math.sign(d) === p.side && (car.loc.i - p.sIn + T.N) % T.N < p.len) return false;
-    return true;
-  }
-
   function lapLogic(R, car, prevI) {
     const N = R.T.N, i = car.loc.i;
     if (prevI > N * 0.75 && i < N * 0.25) {
@@ -331,13 +308,13 @@
       if (car.lapsDone > car.maxLap) {
         car.maxLap = car.lapsDone;
         if (car.lapsDone >= 1) {
-          const lt = R.t - car.lapStart, inv = !!car.lapInvalid; car.lastLap = lt;
+          const lt = R.t - car.lapStart; car.lastLap = lt;
           const sp = [car.curSec[0], car.curSec[1], lt];
-          if (!inv && sp[0] != null && sp[1] != null && (car.bestLap == null || lt < car.bestLap)) { car.bestLap = lt; car.bestSec = sp; }
-          if (!inv && (R.bestLap == null || lt < R.bestLap.t)) { R.bestLap = { t: lt, car }; }
-          if (car.human) R.events.push({ t: 'lap', lap: car.lapsDone, time: lt, invalid: inv, sec: sp });
+          if (sp[0] != null && sp[1] != null && (car.bestLap == null || lt < car.bestLap)) { car.bestLap = lt; car.bestSec = sp; }
+          if ((R.bestLap == null || lt < R.bestLap.t)) { R.bestLap = { t: lt, car }; }
+          if (car.human) R.events.push({ t: 'lap', lap: car.lapsDone, time: lt, sec: sp });
         }
-        car.lapStart = R.t; car.lapInvalid = false; car.curSec = [null, null];
+        car.lapStart = R.t; car.curSec = [null, null];
         secMark(R, car, 0);
         if (!car.finished && (car.lapsDone >= R.laps || (R.leaderDone && car.lapsDone >= 1))) {
           car.finished = true; car.finishT = R.t - R.t0; car.order = ++R.finishOrder; car.coast = true;
@@ -368,7 +345,7 @@
     car.secAt[key] = R.t;
     if (car.finished && key > car.lapsAtFinish * 3) return; // vuelta de enfriamiento
     const p = R.player;
-    if (R.quali) { if (car.human && k) R.events.push({ t: 'sector', k, time: car.curSec[k - 1], invalid: !!car.lapInvalid }); return; }
+    if (R.quali) { if (car.human && k) R.events.push({ t: 'sector', k, time: car.curSec[k - 1] }); return; }
     if (car.human) R.events.push({ t: 'sector', k, key, lap: car.lapsDone });
     else if (p && !p.finished && car.pos === 2 && p.pos === 1 && p.secAt[key] != null) R.events.push({ t: 'sectorBehind', k, key, car, gap: R.t - p.secAt[key] });
   }

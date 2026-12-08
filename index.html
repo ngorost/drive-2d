@@ -60,6 +60,7 @@ input[type=range]{width:100%;max-width:420px;accent-color:var(--red);height:32px
 .val{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:24px;font-style:italic;margin-left:8px}
 .flag{width:30px;height:20px;border-radius:3px;box-shadow:0 0 0 1px rgba(0,0,0,.4);flex:none;object-fit:cover}
 .note{font-size:14px;color:var(--mute)}
+.iosHint{max-width:420px;margin-top:12px;padding:8px 12px;border-radius:10px;background:rgba(15,16,20,.75);color:#d3d6dc}.iosHint b{color:var(--yel);font-weight:600}
 .cols{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px}
 @media (max-width:720px){.cols{grid-template-columns:minmax(0,1fr)}}
 
@@ -152,7 +153,7 @@ tr.me td{background:rgba(255,198,26,.14)}
 #msg small{display:block;font-size:.45em;font-style:normal;font-weight:600}
 #msg.on{opacity:1}
 #msg .g{color:var(--grn)}#msg .r{color:var(--red)}
-.pad{position:absolute;bottom:calc(10px + var(--sb));display:flex;gap:10px;pointer-events:auto;touch-action:none}
+.pad{position:absolute;bottom:calc(10px + var(--sb));display:flex;gap:10px;pointer-events:none}
 #padL{left:calc(10px + var(--sl))}
 #padR{right:calc(10px + var(--sr))}
 .pad div{width:clamp(70px,11vw,96px);height:clamp(70px,11vw,96px);border-radius:50%;background:rgba(15,16,20,.5);border:2px solid rgba(255,255,255,.35);display:grid;place-items:center;
@@ -251,6 +252,7 @@ input[type=text],select{width:100%;min-height:46px;font:16px Barlow,sans-serif;b
     <button class="btn" data-go="editor">Editor de circuitos</button>
     <button class="btn" data-go="settings">Ajustes</button>
   </div>
+  <p class="note iosHint" id="iosHint" hidden>Para jugar a pantalla completa (sin la barra de la dirección) y sin conexión: en Safari toca <b>···</b> → <b>Compartir</b> → <b>Ver más</b> → <b>«Añadir a pantalla de inicio»</b> y abre el juego desde ese icono.</p>
   <div class="lead" id="attractInfo"></div>
 </section>
 

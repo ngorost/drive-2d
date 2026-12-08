@@ -51,6 +51,9 @@
     else if (where === 'editor') { show('sEditor'); }
     else if (where === 'settings') { show('sSettings'); }
   }
+  // En Safari del iPhone (no instalado en la pantalla de inicio) se explica cómo instalarlo.
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  $('#iosHint').hidden = !(isIOS && !navigator.standalone && !matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches);
   function updateMenu() { const s = S.get('d2d.season', null); $('#mSeason').textContent = s ? (s.idx >= s.races.length ? 'Temporada (terminada)' : `Temporada · GP ${s.idx + 1} de ${s.races.length}`) : 'Temporada'; }
 
   // ---------- Carrera rápida ----------
@@ -158,7 +161,7 @@
     $('#padR .gas').style.display = settings.auto === '1' ? 'none' : '';
     AU.start();
   }
-  function endRaceUI() { $('#hud').classList.remove('on'); $('#lights').classList.remove('on'); AU.stop(); }
+  function endRaceUI() { padReset(); $('#hud').classList.remove('on'); $('#lights').classList.remove('on'); AU.stop(); }
 
   // Mensajes en pantalla
   let msgTimer = 0;
@@ -177,11 +180,10 @@
     return best;
   }
   function qRefName() { const p = race.player; return qRef.code === p.code && qRef.t === p.bestLap ? 'vs tu mejor' : 'vs pole ' + esc(qRef.code); }
-  function qualiSplit(k, time, invalid) {
+  function qualiSplit(k, time) {
     const idx = k - 1, name = SEC_NAME[k];
     let h = `<b>${name}</b><span>${G.fmtTime(time)}</span>`;
-    if (invalid) h += '<span class="d x">anulada</span>';
-    else if (qRef && qRef.sp) {
+    if (qRef && qRef.sp) {
       const d = time - qRef.sp[idx];
       h += `<span class="d ${d < 0 ? 'g' : 'r'}">${fmtD(d)}</span><small>${qRefName()}</small>`;
     }
@@ -200,25 +202,38 @@
   function msg(html, dur) { const m = $('#msg'); if (!html) { m.classList.remove('on'); return; } m.innerHTML = html; m.classList.add('on'); msgTimer = dur || 2; }
 
   // ---------- Controles ----------
-  const ctl = { l: false, r: false, g: false, b: false };
-  function bindPad(el) {
-    const ptrs = new Map(), parts = Array.from(el.children);
-    const upd = () => {
-      const on = new Set(), vis = parts.filter(d => d.offsetParent !== null);
-      for (const p of ptrs.values()) {
-        let best = null, bd = Infinity;
-        for (const d of vis) { const r = d.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, dd = Math.hypot(p.x - cx, p.y - cy); if (dd < bd) { bd = dd; best = d; } }
-        if (best) on.add(best.dataset.k);
+  // Toda la pantalla es zona táctil: cada dedo activa el botón más cercano si cae dentro de
+  // PAD_SNAP radios de su centro (un radio de margen fuera del círculo). Deslizar el dedo
+  // cambia de botón sin levantarlo.
+  const ctl = { l: false, r: false, g: false, b: false }, ptrs = new Map(), padBtns = $$('.pad div'), PAD_SNAP = 2;
+  function padUpd() {
+    const on = new Set(), vis = padBtns.filter(d => d.offsetParent !== null);
+    for (const p of ptrs.values()) {
+      let best = null, bd = Infinity;
+      for (const d of vis) {
+        const r = d.getBoundingClientRect(), rad = r.width / 2;
+        const dd = Math.hypot(p.x - r.left - rad, p.y - r.top - r.height / 2) / rad;
+        if (dd < bd) { bd = dd; best = d; }
       }
-      vis.forEach(d => { const k = d.dataset.k; ctl[k] = on.has(k); d.classList.toggle('on', ctl[k]); });
-    };
-    el.addEventListener('pointerdown', e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (_) { } ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); upd(); AU.init(); });
-    el.addEventListener('pointermove', e => { if (ptrs.has(e.pointerId)) { ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); upd(); } });
-    const end = e => { ptrs.delete(e.pointerId); upd(); };
-    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => el.addEventListener(t, end));
-    el.addEventListener('contextmenu', e => e.preventDefault());
+      if (best && bd <= PAD_SNAP) on.add(best.dataset.k);
+    }
+    for (const k in ctl) ctl[k] = on.has(k);
+    padBtns.forEach(d => d.classList.toggle('on', on.has(d.dataset.k)));
   }
-  bindPad($('#padL')); bindPad($('#padR'));
+  const inGame = e => mode === 'race' && !(e.target.closest && e.target.closest('button, .screen'));
+  document.addEventListener('pointerdown', e => {
+    if (!inGame(e)) return;
+    e.preventDefault(); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); padUpd(); AU.init();
+  });
+  document.addEventListener('pointermove', e => { if (ptrs.has(e.pointerId)) { ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); padUpd(); } });
+  const ptrEnd = e => { if (ptrs.has(e.pointerId)) { ptrs.delete(e.pointerId); padUpd(); } };
+  ['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, ptrEnd));
+  function padReset() { ptrs.clear(); padUpd(); }
+  // Sin zoom de Safari al pulsar rápido o con dos pulgares (doble toque / pellizco).
+  const noZoom = e => { if (inGame(e)) e.preventDefault(); };
+  ['touchstart', 'touchmove', 'touchend'].forEach(t => document.addEventListener(t, noZoom, { passive: false }));
+  ['gesturestart', 'gesturechange', 'dblclick'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
+  document.addEventListener('contextmenu', e => { if (mode === 'race') e.preventDefault(); });
   const keys = {};
   addEventListener('keydown', e => {
     keys[e.code] = true;
@@ -282,7 +297,7 @@
 
   // Pausa
   function pause() {
-    if (mode !== 'race') return; mode = 'paused'; show('sPause'); AU.stop();
+    if (mode !== 'race') return; mode = 'paused'; padReset(); show('sPause'); AU.stop();
     $('#pRestart').textContent = race.quali ? 'Reiniciar clasificación' : 'Reiniciar carrera';
     $('#pQuit').textContent = race.quali ? 'Terminar clasificación' : 'Abandonar';
   }
@@ -410,13 +425,11 @@
     for (const e of race.events) {
       if (race.quali) {
         if (e.t === 'go') msg('¡Vamos!<small>Lanza la vuelta: el tiempo empieza en la meta</small>', 2);
-        else if (e.t === 'sector') qualiSplit(e.k, e.time, e.invalid);
-        else if (e.t === 'invalid') msg('Vuelta anulada<small>Te has salido de los límites de pista</small>', 1.8);
+        else if (e.t === 'sector') qualiSplit(e.k, e.time);
         else if (e.t === 'lap') {
           const q = qualiOrder(), pos = q.findIndex(x => x.d.human) + 1;
           const dl = qRef ? ` · <span class="${e.time < qRef.t ? 'g' : 'r'}">${fmtD(e.time - qRef.t)}</span> ${qRefName()}` : '';
-          if (e.invalid) msg(`Vuelta ${e.lap}: anulada<small>${G.fmtTime(e.time)} · límites de pista</small>`, 2.4);
-          else msg(`Vuelta ${e.lap}: ${G.fmtTime(e.time)}<small>${p.bestLap === e.time ? 'Tu mejor vuelta · ' : ''}provisional P${pos}${dl}</small>`, 2.6);
+          msg(`Vuelta ${e.lap}: ${G.fmtTime(e.time)}<small>${p.bestLap === e.time ? 'Tu mejor vuelta · ' : ''}provisional P${pos}${dl}</small>`, 2.6);
           qRef = qualiRef();
         }
         else if (e.t === 'finish') { msg(`Clasificación terminada<small>Mejor vuelta ${G.fmtTime(p.bestLap)}</small>`, 3); finishT = 2.6; }
@@ -431,7 +444,6 @@
       else if (e.t === 'pitin') msg('Entrando en boxes<small>Límite de velocidad</small>', 2);
       else if (e.t === 'pitdone') msg(`Neumático ${G.COMPOUNDS[e.comp].name}<small>¡Sal a por ellos!</small>`, 1.6);
       else if (e.t === 'finish') { msg(`¡Bandera a cuadros!<small>Terminas ${e.pos}º</small>`, 3.5); finishT = 3.2; }
-      else if (e.t === 'cut') msg('¡Atajo!<small>Penalización: 1 s sin potencia</small>', 1.6);
       else if (e.t === 'bump') RD.shake = Math.min(7, e.j / 25);
       else if (e.t === 'sector' && !(e.lap === 0 && e.k === 0) && p.pos > 1) {
         const ahead = race.order[p.pos - 2], ta = ahead && ahead.secAt[e.key];

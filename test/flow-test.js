@@ -58,7 +58,7 @@ const finishPlayer = `(()=>{const r=G.app.race; r.player.human=false; let n=0; w
   check(await ev('document.querySelector("#hud").classList.contains("tilt")'), 'modo inclinación: freno a la izquierda, gas a la derecha');
   await sleep(1800);
   // Sector en clasificación: cartel con el parcial y la diferencia con la pole.
-  await ev('G.app.race.events.push({t:"sector",k:1,time:G.app.race.qSplits.ai0[0]+0.25,invalid:false}); true');
+  await ev('G.app.race.events.push({t:"sector",k:1,time:G.app.race.qSplits.ai0[0]+0.25}); true');
   await waitFor('document.querySelector("#hSplit.on")', 3000);
   const qs = await ev('document.querySelector("#hSplit").textContent');
   check(/S1/.test(qs) && /[+−]0\.\d{3}/.test(qs) && /pole/.test(qs), 'parcial de clasificación con diferencia a la pole: ' + qs);
@@ -77,6 +77,23 @@ const finishPlayer = `(()=>{const r=G.app.race; r.player.human=false; let n=0; w
   check(p1[2] !== 'countdown' || (Math.abs(p1[0] - p0[0]) < 0.01 && Math.abs(p1[1] - p0[1]) < 0.01), 'los coches no se mueven durante el semáforo');
   await sleep(5500);
   check(await ev('G.app.race.state') === 'racing', 'semáforo apagado y carrera en marcha tras 5 s reales');
+  // Controles táctiles: el dedo se ajusta al botón más cercano con margen; lejos no pulsa nada.
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  const bx = await ev(`[...document.querySelectorAll('.pad div')].filter(d=>d.offsetParent).map(d=>{const r=d.getBoundingClientRect(); return {k:d.dataset.k, x:r.left+r.width/2, y:r.top+r.height/2, r:r.width/2}})`);
+  const tb = bx.find(b => b.k === 'b'), tg = bx.find(b => b.k === 'g');
+  const onKeys = () => ev(`[...document.querySelectorAll('.pad div.on')].map(d=>d.dataset.k).filter((k,i,a)=>a.indexOf(k)===i).sort().join('')`);
+  const touch = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((q, i) => ({ x: q[0], y: q[1], id: i })) });
+  await touch('touchStart', [[tb.x + tb.r * 1.6, tb.y - tb.r * 0.6]]);
+  const t1 = await onKeys();
+  await touch('touchMove', [[400, 160]]);
+  const t2 = await onKeys();
+  await touch('touchEnd', []);
+  await touch('touchStart', [[tb.x - tb.r * 1.2, tb.y], [tg.x, tg.y - tg.r * 1.5]]);
+  const t3 = await onKeys();
+  await touch('touchEnd', []);
+  const t4 = await onKeys();
+  check(t1 === 'b' && t2 === '' && t3 === 'bg' && t4 === '', `toques con margen: cerca=${t1} lejos=${t2 || '-'} dos dedos=${t3} soltar=${t4 || '-'}`);
+  await send('Emulation.setTouchEmulationEnabled', { enabled: false });
   // Sector en carrera: diferencia con el coche de delante.
   const rs = await ev(`(()=>{const r=G.app.race,p=r.player; p.human=false; let n=0; while(n<120*25){r.step(1/120,{steer:0,thr:0,brk:0}); n++;} p.human=true;
     const ahead=r.order[p.pos-2]; if(!ahead) return 'líder';

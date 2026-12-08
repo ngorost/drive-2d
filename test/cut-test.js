@@ -1,38 +1,34 @@
-// Atajos: bots que recortan curvas (apuntan lejos, por dentro). Toda vuelta en la que el coche
-// entero sale de la pista debe quedar anulada; se muestran los tiempos frente a la IA experta.
+// Atajos: no hay vueltas anuladas ni penalizaciones; la gravilla de las zonas de atajo debe bastar.
+// Bots con distinta mirada y velocidad: la mejor vuelta saliéndose de la pista (coche entero
+// fuera) no debe batir a la mejor vuelta sin salirse por más de 0,3 s.
 const fs = require('fs'), path = require('path'), vm = require('vm');
 for (const f of ['core.js', 'track.js', 'sim.js']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), { filename: f });
-const G = globalThis.G, env = { rain: false, temp: 20, grip: 1, wear: 1 };
+const G = globalThis.G, C = G.C, env = { rain: false, temp: 20, grip: 1, wear: 1 };
+const lim = C.W / 2 + C.KERB * 0.6 + C.CAR_W / 2;
 function lap(gp, look, spd) {
-  const d = [{ did: 'x', name: 'Bot Uno', color: '#fff', human: look > 0, skill: G.AI_MAX_SKILL - 0.02 }];
+  const d = [{ did: 'x', name: 'Bot Uno', color: '#fff', human: true, skill: 1 }];
   const R = new G.Race({ gp, env, laps: 2, drivers: d, seed: 1, quali: true });
-  const c = R.cars[0], T = R.T; let inv = 0, out = 0;
+  const c = R.cars[0], T = R.T; let off = 0;
   while (R.state !== 'done' && R.t < 200) {
-    let inp = null;
-    if (look > 0) {
-      const i = c.loc.i, li = (i + Math.round(look / T.ds)) % T.N;
-      const err = G.angDiff(Math.atan2(T.y[li] - c.y, T.x[li] - c.x), c.h);
-      let vt = 1e9; for (let j = 0; j < 30; j++) vt = Math.min(vt, R.prof[(i + j) % T.N]);
-      vt *= spd;
-      inp = { steer: G.clamp(err * 3, -1, 1), thr: c.speed < vt ? 1 : 0, brk: c.speed > vt + 30 ? 0.6 : 0 };
-    }
-    R.step(1 / 120, inp);
-    if (c.lapsDone === 1 && !c.pit && Math.abs(c.loc.d) > R.limit) out = 1;
-    for (const e of R.events) if (e.t === 'lap' && e.invalid) inv++;
+    const i = c.loc.i, li = (i + Math.round(look / T.ds)) % T.N;
+    const err = G.angDiff(Math.atan2(T.y[li] - c.y, T.x[li] - c.x), c.h);
+    let vt = 1e9; for (let j = 0; j < 30; j++) vt = Math.min(vt, R.prof[(i + j) % T.N]);
+    vt *= spd;
+    R.step(1 / 120, { steer: G.clamp(err * 3, -1, 1), thr: c.speed < vt ? 1 : 0, brk: c.speed > vt + 30 ? 0.6 : 0 });
+    if (c.lapsDone === 1 && Math.abs(c.loc.d) > lim && c.surf !== 'pit') off += 1 / 120;
     R.events.length = 0;
   }
-  return { t: c.lastLap, best: c.bestLap, inv, out };
+  return { t: c.lastLap, off };
 }
 let bad = 0;
 for (const gp of G.GPS) {
-  const a = lap(gp, 0);
-  let line = `${gp.id} IA experta=${a.best.toFixed(2)}`;
-  for (const look of [260, 380]) for (const spd of [1.15, 1.35]) {
-    const b = lap(gp, look, spd);
-    line += ` | atajo${look}x${spd}=${b.t.toFixed(2)}${b.inv ? ' (anulada)' : ''}`;
-    if (b.out && !b.inv) { bad++; line += ' ¡SIN ANULAR!'; }
+  let legal = 1e9, cut = 1e9, s = gp.id;
+  for (const spd of [1.0, 1.1, 1.2]) for (const look of [100, 140, 180, 220, 260, 320]) {
+    const r = lap(gp, look, spd);
+    if (r.off < 0.05) legal = Math.min(legal, r.t); else cut = Math.min(cut, r.t);
   }
-  console.log(line);
+  const bad1 = legal - cut > 0.3; if (bad1) bad++;
+  console.log(s, 'en pista', legal.toFixed(2), '| saliéndose', cut.toFixed(2), bad1 ? '¡ATAJAR GANA ' + (legal - cut).toFixed(2) + ' s!' : '');
 }
-console.log(bad ? `FALLO: ${bad} vueltas fuera de pista sin anular` : 'OK: todas las vueltas fuera de pista quedan anuladas');
+console.log(bad ? `FALLO: en ${bad} circuitos atajar sale a cuenta` : 'OK: atajar por fuera no sale a cuenta');
 if (bad) process.exitCode = 1;
