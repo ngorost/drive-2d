@@ -162,9 +162,33 @@ tr.me td{background:rgba(255,198,26,.14)}
 .pad svg{width:42%;height:42%;fill:#fff}
 #padR .gas{width:clamp(84px,13vw,112px);height:clamp(84px,13vw,112px);border-color:rgba(47,194,107,.8)}
 #padR .brk{border-color:rgba(229,48,42,.8);align-self:flex-end}
-#boxPick{position:absolute;left:50%;bottom:calc(16px + var(--sb));transform:translateX(-50%);display:none;gap:8px;pointer-events:auto;background:rgba(15,16,20,.9);padding:10px;border-radius:14px;align-items:center}
-#boxPick.on{display:flex}
-#boxPick .btn{min-height:46px;font-size:18px}
+/* Botón de boxes: muestra el neumático que se pondrá al entrar al carril; tocar lo cambia */
+.boxbtn{display:flex;align-items:center;gap:8px;min-height:52px;padding:0 12px 0 8px}
+.boxbtn i{width:34px;height:34px;border-radius:50%;background:#1a1a1a;border:6px solid #f2f2f0;display:grid;place-items:center;font-style:normal;font-size:12px;color:#fff}
+.boxbtn span{display:flex;flex-direction:column;line-height:1;text-align:left}
+.boxbtn small{font-size:13px;font-style:normal;font-weight:600;color:var(--mute);margin-top:2px}
+.boxbtn.due small{color:var(--yel)}
+/* Estrategia en la previa */
+.strats{display:flex;flex-direction:column;gap:6px}
+.strat{display:flex;align-items:center;gap:10px;padding:7px 12px;border-radius:12px;background:var(--panel2);border:2px solid var(--line);text-align:left;min-height:52px}
+.strat.on{border-color:var(--yel)}
+.strat .sw{width:14px;height:4px;border-radius:2px;flex:none}
+.strat .seq{display:flex;align-items:center;gap:4px;flex:none}
+.strat .seq i{width:22px;height:22px;border-radius:50%;background:#1a1a1a;border:4px solid currentColor;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:10px}
+.strat .seq b{color:var(--mute);font-weight:600}
+.strat .tx{flex:1}
+.strat .tx small{display:block;color:var(--mute);font-size:13px}
+.strat .tt{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:18px;text-align:right;font-variant-numeric:tabular-nums}
+.strat .tt small{display:block;font-family:Barlow,sans-serif;font-weight:600;font-size:12px;color:var(--yel)}
+.stops{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:8px;align-items:center}
+.stops div{display:flex;align-items:center;gap:6px}
+.stops button{width:40px;height:40px;border-radius:9px;background:var(--panel2);border:1px solid var(--line);font-weight:800;font-size:20px}
+.stops b{font-family:'Barlow Condensed',sans-serif;font-size:20px;min-width:36px;text-align:center}
+.chartbox{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 8px 4px}
+.chartbox canvas{display:block;width:100%;height:190px}
+.ctip{position:absolute;pointer-events:none;background:rgba(15,16,20,.95);border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:13px;white-space:nowrap;display:none;z-index:2}
+.ctip div{display:flex;align-items:center;gap:6px}
+.ctip .sw{width:10px;height:3px;border-radius:2px}
 .pauseb{position:absolute;left:50%;top:calc(8px + var(--st));transform:translateX(-50%);pointer-events:auto}
 /* Pausa */
 #sPause{background:rgba(10,11,14,.82)}
@@ -190,7 +214,6 @@ input[type=text],select{width:100%;min-height:46px;font:16px Barlow,sans-serif;b
   #mini{width:110px;height:100px}
   .board{min-width:150px;font-size:12px}
   .pill{font-size:19px}.pos{font-size:28px}
-  #boxPick{bottom:calc(130px + var(--sb));flex-wrap:wrap;justify-content:center;width:92%}
 }
 .tiny{font-size:13px;color:var(--mute)}
 .tb{display:none!important}
@@ -218,7 +241,7 @@ input[type=text],select{width:100%;min-height:46px;font:16px Barlow,sans-serif;b
   <canvas id="mini"></canvas>
   <div class="tr2">
     <div class="tyrebox"><i id="hTyre">B</i><div><div class="wtxt" id="hWearT">100%</div><div class="wear"><div id="hWear"></div></div></div></div>
-    <button class="hbtn" id="bBox" aria-label="Pedir parada en boxes">BOX</button>
+    <button class="hbtn boxbtn" id="bBox" aria-label="Neumático para la próxima parada (toca para cambiarlo)"><i id="bBoxT">D</i><span>BOX<small id="bBoxL"></small></span></button>
     <button class="hbtn" id="bPause" aria-label="Pausa">II</button>
   </div>
   <div class="pill" id="hSplit"></div>
@@ -232,12 +255,6 @@ input[type=text],select{width:100%;min-height:46px;font:16px Barlow,sans-serif;b
   <div class="pad" id="padR">
     <div class="brk" data-k="b">FRENO</div>
     <div class="gas" data-k="g">GAS</div>
-  </div>
-  <div id="boxPick">
-    <span class="cond" style="font-size:20px;font-style:italic;font-weight:800;padding:0 6px">Neumático:</span>
-    <button class="btn sm" data-c="S" style="border-color:#e8322f">Blando</button>
-    <button class="btn sm" data-c="H">Duro</button>
-    <button class="btn sm" data-c="x">Cancelar</button>
   </div>
 </div>
 
@@ -331,12 +348,17 @@ input[type=text],select{width:100%;min-height:46px;font:16px Barlow,sans-serif;b
     <div>
       <div class="gphead"><img class="flag" id="preFlag" alt=""><div><h2 id="preName"></h2><div class="note" id="preCity"></div></div></div>
       <div class="wx" id="preWx"></div>
-      <div class="lbl">Neumático de salida</div>
-      <div class="tyrepick" id="preTyre"></div>
+      <div class="lbl">Estrategia</div>
+      <div class="strats" id="preStrat"></div>
+      <div class="stops" id="preStops"></div>
       <p class="note" id="preAdvice" style="margin-top:10px"></p>
       <div class="row" style="margin-top:10px"><button class="btn pri" id="preGo">¡A la parrilla!</button></div>
     </div>
-    <div><canvas class="preview" id="preMap"></canvas><p class="tiny" id="preInfo" style="margin-top:6px"></p></div>
+    <div>
+      <div class="lbl" style="margin-top:0">Ritmo estimado por vuelta (sin contar la parada)</div>
+      <div class="chartbox"><canvas id="preChart" role="img" aria-label="Tiempo de vuelta estimado de cada estrategia"></canvas><div class="ctip" id="preTip"></div></div>
+      <canvas class="preview" id="preMap" style="height:150px;margin-top:10px"></canvas><p class="tiny" id="preInfo" style="margin-top:6px"></p>
+    </div>
   </div>
 </section>
 
@@ -372,7 +394,7 @@ input[type=text],select{width:100%;min-height:46px;font:16px Barlow,sans-serif;b
     <div class="seg" id="setAuto"><button data-v="0">Manual</button><button data-v="1">Automático (solo frenas)</button></div>
     <div class="lbl">Sonido de motor</div>
     <div class="seg" id="setSound"><button data-v="1">Sí</button><button data-v="0">No</button></div>
-    <p class="note" style="margin-top:14px">Teclado en el ordenador: flechas o WASD para conducir, espacio para frenar, B para boxes y Esc para pausa.</p>
+    <p class="note" style="margin-top:14px">Teclado en el ordenador: flechas o WASD para conducir, espacio para frenar, B para cambiar el neumático de la próxima parada y Esc para pausa. Para parar en boxes, entra por el carril de boxes.</p>
     <p class="note" id="storeNote"></p>
   </div>
 </section>

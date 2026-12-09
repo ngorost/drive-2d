@@ -49,7 +49,7 @@ G.POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 
 G.COMPOUNDS = {
   S: { name: 'Blando', short: 'B', color: '#e8322f', grip: 1.0, life: 0.40 },
-  H: { name: 'Duro', short: 'D', color: '#f2f2f0', grip: 0.955, life: 0.68 }
+  H: { name: 'Duro', short: 'D', color: '#f2f2f0', grip: 0.935, life: 0.68 }
 };
 
 G.COLORS = [

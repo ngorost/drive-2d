@@ -5,7 +5,7 @@ const G = globalThis.G;
 for (const gp of G.GPS) {
   const env = { rain: false, temp: 20, grip: 1, wear: 1 };
   const drivers = G.makeDrivers(12, '#e5302a', 'normal', 3);
-  const R = new G.Race({ gp, env, laps: 5, drivers, seed: 4 });
+  const R = new G.Race({ gp, env, laps: 5, drivers, seed: 4, playerStart: 'S' });
   const p = R.player, T = R.T;
   let offT = 0, asked = false, wearBefore = 0;
   // "Jugador" torpe: botones a tope o nada, reacción cada 80 ms.

@@ -12,7 +12,7 @@
 
   const cv = $('#game'), RD = new G.Renderer(cv);
   let mode = 'menu', race = null, raceCfg = null, attract = null, attractCam = null, finishT = 0, curScreen = 'sMenu';
-  let quickSel = 'ESP', quickTyre = 'S';
+  let quickSel = 'ESP';
 
   // ---------- Utilidades de UI ----------
   function show(id) { curScreen = id; $$('.screen').forEach(s => s.classList.toggle('on', s.id === id)); if (id === 'sEditor') setTimeout(layoutEditor, 0); }
@@ -100,23 +100,95 @@
     $('#preRound').textContent = cfg.season ? `Temporada · Gran Premio ${cfg.round + 1} de ${cfg.total}` : 'Carrera rápida';
     const sky = env.rain ? icon.rain + 'Lluvia' : env.night ? icon.moon + 'Noche despejada' : icon.sun + 'Soleado';
     $('#preWx').innerHTML = `<div>${sky}</div><div>${icon.temp}${env.temp} °C</div><div class="cond" style="font-size:22px;font-style:italic;font-weight:800">${cfg.laps} vueltas · ${cfg.cars} coches</div>`;
-    const lifeS = Math.max(1, Math.round(G.COMPOUNDS.S.life * cfg.laps / env.wear)), lifeH = Math.max(1, Math.round(G.COMPOUNDS.H.life * cfg.laps / env.wear));
-    const pick = () => {
-      $('#preTyre').innerHTML = ['S', 'H'].map(c => `<button class="tyre${quickTyre === c ? ' on' : ''}" data-c="${c}" style="color:${G.COMPOUNDS[c].color}"><i>${G.COMPOUNDS[c].short}</i><div><b style="color:var(--ink)">${G.COMPOUNDS[c].name}</b><small>${c === 'S' ? 'Más agarre · dura ~' + lifeS : 'Menos agarre · dura ~' + lifeH} vueltas</small></div></button>`).join('');
-      $$('#preTyre .tyre').forEach(b => b.onclick = () => { quickTyre = b.dataset.c; pick(); });
-    };
-    pick();
-    const oneStop = lifeS + lifeH >= cfg.laps ? `Blando → Duro (parada hacia la vuelta ${lifeS})` : null;
-    const hh = lifeH * 2 >= cfg.laps ? 'Duro → Duro' : null;
-    const two = 'Blando → Blando → Duro (dos paradas)';
+    buildStrategy(cfg);
     $('#preGo').textContent = cfg.quali && !cfg.grid ? 'Ir a la clasificación' : '¡A la parrilla!';
-    $('#preAdvice').textContent = `${env.temp >= 27 ? 'Hace calor: los neumáticos se gastan antes. ' : env.rain ? 'Con lluvia hay menos agarre, pero el neumático sufre menos. ' : ''}Ninguna goma aguanta la carrera entera, así que tendrás que parar. Estrategias posibles: ${[oneStop, hh, two].filter(Boolean).join(' · ')}. Pulsa BOX durante la vuelta y entrarás al pasar por la entrada de boxes.`;
+    $('#preAdvice').textContent = `${env.temp >= 27 ? 'Hace calor: los neumáticos se gastan antes. ' : env.rain ? 'Con lluvia hay menos agarre, pero el neumático sufre menos. ' : ''}Cuando la goma se acaba, el coche se vuelve muy lento: ninguna aguanta la carrera entera. Para parar, entra por el carril de boxes; te pondrán el neumático que marque el botón BOX (tócalo para cambiarlo).`;
     show('sPre');
     requestAnimationFrame(() => { const T = G.trackFor(gp); G.drawTrackPreview($('#preMap'), gp, { pad: 16 }); $('#preInfo').textContent = `${(T.L / 1000 * 0.6).toFixed(1)} km por vuelta · ${T.corners} curvas · boxes en la recta de meta`; });
   }
+  // ---------- Estrategia (previa) ----------
+  // Las mejores combinaciones de neumáticos, con la recomendada primero, y un gráfico del ritmo
+  // estimado de cada vuelta según el desgaste. Las paradas de la elegida se pueden mover.
+  const STRAT_COL = ['#338ced', '#e76624', '#00a888', '#d28e05']; // validadas sobre el panel oscuro
+  const tyreDot = c => `<i style="color:${G.COMPOUNDS[c].color}">${G.COMPOUNDS[c].short}</i>`;
+  const stopLaps = st => { const o = []; let a = 0; for (let k = 0; k < st.length - 1; k++) { a += st[k].laps; o.push(a); } return o; };
+  const fmtTot = t => G.fmtTime(t).replace(/\d$/, '');
+  function buildStrategy(cfg) {
+    const T = G.trackFor(cfg.gp), M = G.stratModel(T, cfg.env, cfg.laps);
+    const list = [];
+    // Hasta cuatro combinaciones distintas, de la más rápida a la más lenta.
+    for (const s of G.strategies(M)) { const key = s.stints.map(y => y.c).join(''); if (list.length < 4 && !list.some(x => x.key === key)) list.push(Object.assign({ key }, s)); }
+    const best = list[0].total;
+    const st = cfg.strat && cfg.strat.laps === cfg.laps ? cfg.strat : (cfg.strat = { laps: cfg.laps, sel: 0, plans: list.map(s => s.stints.map(x => ({ c: x.c, laps: x.laps }))) });
+    const draw = () => {
+      $('#preStrat').innerHTML = st.plans.map((pl, k) => {
+        const tot = G.stratTotal(M, pl), stops = stopLaps(pl), d = tot - best;
+        const tag = k === 0 ? 'Recomendada' : (d >= 0 ? '+' : '−') + Math.abs(d).toFixed(1) + ' s';
+        return `<button class="strat${k === st.sel ? ' on' : ''}" data-k="${k}"><span class="sw" style="background:${STRAT_COL[k]}"></span><span class="seq">${pl.map(x => tyreDot(x.c)).join('<b>›</b>')}</span>` +
+          `<span class="tx">${stops.length === 1 ? '1 parada' : stops.length + ' paradas'}<small>${stops.length === 1 ? 'en la vuelta ' + stops[0] : 'en las vueltas ' + stops.join(' y ')}</small></span>` +
+          `<span class="tt">${fmtTot(tot)}<small>${tag}</small></span></button>`;
+      }).join('');
+      $$('#preStrat .strat').forEach(b => b.onclick = () => { st.sel = +b.dataset.k; draw(); });
+      // Mover las paradas de la estrategia elegida.
+      const pl = st.plans[st.sel], stops = stopLaps(pl);
+      $('#preStops').innerHTML = stops.map((l, k) => `<div><span class="note">Parada${stops.length > 1 ? ' ' + (k + 1) : ''}</span><button data-k="${k}" data-d="-1" aria-label="Parar una vuelta antes">−</button><b>V${l}</b><button data-k="${k}" data-d="1" aria-label="Parar una vuelta después">+</button></div>`).join('');
+      $$('#preStops button').forEach(b => b.onclick = () => {
+        const k = +b.dataset.k, d = +b.dataset.d;
+        if (pl[k].laps + d >= 1 && pl[k + 1].laps - d >= 1) { pl[k].laps += d; pl[k + 1].laps -= d; draw(); }
+      });
+      cfg.plan = st.plans[st.sel];
+      requestAnimationFrame(() => drawStratChart($('#preChart'), M, st));
+    };
+    draw();
+  }
+  function drawStratChart(cv, M, st) {
+    const r = cv.getBoundingClientRect(); if (!r.width) return;
+    const dpr = Math.min(2, devicePixelRatio || 1), W = r.width, H = r.height;
+    cv.width = W * dpr; cv.height = H * dpr;
+    const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+    // Ritmo de cada vuelta sin la parada ni la salida (si no, esas vueltas aplastan el resto).
+    const series = st.plans.map(pl => { const o = []; pl.forEach(s => { for (let j = 0; j < s.laps; j++) o.push(M.lapT(s.c, (j + 0.5) * M.wpl(s.c))); }); return o; });
+    const n = M.laps; let lo = Infinity, hi = -Infinity;
+    series.forEach(s => s.forEach(v => { lo = Math.min(lo, v); hi = Math.max(hi, v); }));
+    const span = Math.max(0.6, hi - lo); lo -= span * 0.08; hi += span * 0.08;
+    const L = 46, Rr = 16, Tp = 8, B = 22;
+    const px = i => L + (W - L - Rr) * (n > 1 ? i / (n - 1) : 0.5), py = v => Tp + (H - Tp - B) * (1 - (v - lo) / (hi - lo));
+    c.font = '12px Barlow, sans-serif'; c.fillStyle = '#a3a9b6'; c.strokeStyle = 'rgba(255,255,255,.08)'; c.lineWidth = 1;
+    for (let k = 0; k <= 2; k++) {
+      const v = lo + (hi - lo) * (0.1 + 0.4 * k), y = Math.round(py(v)) + 0.5;
+      c.beginPath(); c.moveTo(L, y); c.lineTo(W - Rr, y); c.stroke();
+      c.textAlign = 'right'; c.fillText(v.toFixed(1) + ' s', L - 6, y + 4);
+    }
+    c.textAlign = 'center';
+    const stepL = n > 20 ? 5 : n > 10 ? 2 : 1;
+    for (let i = 0; i < n; i++) if ((i + 1) % stepL === 0 || i === 0) c.fillText('V' + (i + 1), px(i), H - 6);
+    // Paradas de la elegida: línea vertical discontinua entre la vuelta de entrada y la de salida.
+    c.setLineDash([3, 3]); c.strokeStyle = 'rgba(255,255,255,.35)';
+    for (const l of stopLaps(st.plans[st.sel])) { const x = Math.round((px(l - 1) + px(l)) / 2) + 0.5; c.beginPath(); c.moveTo(x, Tp); c.lineTo(x, H - B); c.stroke(); }
+    c.setLineDash([]);
+    const order = series.map((_, k) => k).filter(k => k !== st.sel).concat([st.sel]);
+    for (const k of order) {
+      const s = series[k], on = k === st.sel;
+      c.globalAlpha = on ? 1 : 0.45; c.strokeStyle = STRAT_COL[k]; c.lineWidth = on ? 2.5 : 1.5; c.lineJoin = 'round';
+      c.beginPath(); s.forEach((v, i) => i ? c.lineTo(px(i), py(v)) : c.moveTo(px(i), py(v))); c.stroke();
+    }
+    c.globalAlpha = 1;
+    // Tooltip: la vuelta más cercana al dedo o al ratón, con el tiempo de cada estrategia.
+    const tip = $('#preTip');
+    cv.onpointermove = cv.onpointerdown = e => {
+      const b = cv.getBoundingClientRect(), x = e.clientX - b.left;
+      const i = G.clamp(Math.round((x - L) / (W - L - Rr) * (n - 1)), 0, n - 1);
+      const tyreAt = pl => { let a = 0; for (const s of pl) { a += s.laps; if (i < a) return s.c; } return pl[pl.length - 1].c; };
+      tip.innerHTML = `<b>Vuelta ${i + 1}</b>` + series.map((s, k) => `<div><span class="sw" style="background:${STRAT_COL[k]}"></span>${G.COMPOUNDS[tyreAt(st.plans[k])].name} · ${s[i].toFixed(2)} s</div>`).join('');
+      tip.style.display = 'block';
+      const tw = tip.offsetWidth;
+      tip.style.left = (px(i) + 16 + tw > W ? px(i) - tw - 4 : px(i) + 16) + 'px'; tip.style.top = '10px';
+    };
+    cv.onpointerleave = () => { tip.style.display = 'none'; };
+  }
   $('#preBack').onclick = () => { if (raceCfg && raceCfg.season) showHub(); else go('quick'); };
   $('#preGo').onclick = () => {
-    raceCfg.tyre = quickTyre; AU.init();
+    AU.init();
     if (settings.steer === 'tilt') askTilt();
     if (raceCfg.quali && !raceCfg.grid) startQuali(raceCfg); else startRace(raceCfg);
   };
@@ -136,7 +208,7 @@
       drivers = G.shuffle(drivers.filter(d => !d.human), rnd);
       drivers.splice(Math.floor(drivers.length / 2 + rnd() * drivers.length / 2), 0, me);
     }
-    race = new G.Race({ gp: cfg.gp, env: cfg.env, laps: cfg.laps, drivers, playerStart: cfg.tyre || 'S', seed: cfg.seed });
+    race = new G.Race({ gp: cfg.gp, env: cfg.env, laps: cfg.laps, drivers, playerPlan: cfg.plan, seed: cfg.seed });
     beginSession(false);
   }
   // Clasificación: el jugador rueda solo 3 vueltas lanzadas; la IA tiene sus tiempos calculados.
@@ -157,7 +229,6 @@
     $$('.screen').forEach(s => s.classList.remove('on')); curScreen = null;
     const h = $('#hud'); h.classList.add('on'); h.classList.toggle('quali', quali); h.classList.toggle('tilt', settings.steer === 'tilt');
     $('#lights').classList.toggle('on', !quali); msg('');
-    $('#boxPick').classList.remove('on');
     $('#padR .gas').style.display = settings.auto === '1' ? 'none' : '';
     AU.start();
   }
@@ -240,8 +311,6 @@
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code) && mode === 'race') e.preventDefault();
     if (mode === 'race') {
       if (e.code === 'KeyB') boxButton();
-      if (e.code === 'Digit1' && $('#boxPick').classList.contains('on')) pickBox('S');
-      if (e.code === 'Digit2' && $('#boxPick').classList.contains('on')) pickBox('H');
       if (e.code === 'Escape' || e.code === 'KeyP') pause();
     } else if (mode === 'paused' && (e.code === 'Escape' || e.code === 'KeyP')) resume();
   });
@@ -280,20 +349,22 @@
     tilt.v = G.clamp(v, -1, 1); tilt.ok = true;
   });
 
-  // Boxes
+  // Boxes: la parada está siempre preparada; al entrar por el carril se pone el neumático que
+  // marca el botón. Tocarlo cambia entre blando y duro.
   function boxButton() {
-    const p = race && race.player; if (!p || p.finished || p.pit) return;
-    if (p.pitReq) { p.pitReq = null; updBox(); msg('Parada cancelada', 1.2); return; }
-    $('#boxPick').classList.toggle('on');
+    const p = race && race.player; if (!p || p.finished || race.quali) return;
+    p.nextComp = p.nextComp === 'S' ? 'H' : 'S';
+    if (p.pitReq) p.pitReq = p.nextComp;
+    updBox(); msg(`Próxima parada: ${G.COMPOUNDS[p.nextComp].name}`, 1);
   }
-  function pickBox(c) {
-    $('#boxPick').classList.remove('on');
-    if (c === 'x' || !race || !race.player) return;
-    race.player.pitReq = c; updBox(); msg(`BOX, BOX<small>Entra por el carril de boxes · ${G.COMPOUNDS[c].name}</small>`, 2.2);
+  function updBox() {
+    const p = race && race.player; if (!p) return;
+    const c = G.COMPOUNDS[p.nextComp || 'H'], due = G.dueLap(p), lap = p.lapsDone + 1;
+    const i = $('#bBoxT'); i.textContent = c.short; i.style.borderColor = c.color;
+    $('#bBoxL').textContent = p.pit ? 'en boxes' : due != null && due < race.laps ? (due === lap ? '¡esta vuelta!' : 'plan V' + due) : '';
+    $('#bBox').classList.toggle('due', due === lap);
   }
-  function updBox() { const p = race && race.player, b = $('#bBox'); b.classList.toggle('req', !!(p && p.pitReq)); b.textContent = p && p.pitReq ? 'BOX ' + G.COMPOUNDS[p.pitReq].short : 'BOX'; }
   $('#bBox').onclick = boxButton;
-  $$('#boxPick button').forEach(b => b.onclick = () => pickBox(b.dataset.c));
 
   // Pausa
   function pause() {
@@ -432,6 +503,8 @@
           msg(`Vuelta ${e.lap}: ${G.fmtTime(e.time)}<small>${p.bestLap === e.time ? 'Tu mejor vuelta · ' : ''}provisional P${pos}${dl}</small>`, 2.6);
           qRef = qualiRef();
         }
+        else if (e.t === 'cpMiss') msg('¡Curva cortada!<small>El tiempo de esta vuelta no valdrá</small>', 2.4);
+        else if (e.t === 'lapVoid') msg('Vuelta anulada<small>Has cortado una curva</small>', 2.4);
         else if (e.t === 'finish') { msg(`Clasificación terminada<small>Mejor vuelta ${G.fmtTime(p.bestLap)}</small>`, 3); finishT = 2.6; }
         continue;
       }
@@ -442,6 +515,9 @@
         else if (e.lap < race.laps) msg(`Vuelta ${e.lap + 1}<small>${G.fmtTime(e.time)}${best ? ' · vuelta rápida de la carrera' : ''}</small>`, 1.8);
       }
       else if (e.t === 'pitin') msg('Entrando en boxes<small>Límite de velocidad</small>', 2);
+      else if (e.t === 'boxLap') msg(`Box esta vuelta<small>Entra por el carril de boxes · ${G.COMPOUNDS[e.comp].name}</small>`, 2.4);
+      else if (e.t === 'cpMiss') msg('¡Te has saltado una curva!<small>Esta vuelta no contará</small>', 2.4);
+      else if (e.t === 'lapVoid') msg('Vuelta no válida<small>Te saltaste una curva: tienes que dar otra vuelta</small>', 2.6);
       else if (e.t === 'pitdone') msg(`Neumático ${G.COMPOUNDS[e.comp].name}<small>¡Sal a por ellos!</small>`, 1.6);
       else if (e.t === 'finish') { msg(`¡Bandera a cuadros!<small>Terminas ${e.pos}º</small>`, 3.5); finishT = 3.2; }
       else if (e.t === 'bump') RD.shake = Math.min(7, e.j / 25);
@@ -488,7 +564,7 @@
     if (s) btns.innerHTML = `<button class="btn pri" id="rHub">${s.idx >= s.races.length ? 'Ver campeón' : 'Ver campeonato'}</button>`;
     else btns.innerHTML = '<button class="btn pri" id="rAgain">Repetir carrera</button><button class="btn" id="rMenu">Menú</button>';
     show('sResults');
-    if (s) $('#rHub').onclick = showHub; else { $('#rAgain').onclick = () => { raceCfg.seed++; raceCfg.env = G.makeEnv(raceCfg.gp, raceCfg.seed); raceCfg.grid = null; raceCfg.qAI = null; showPre(raceCfg); }; $('#rMenu').onclick = () => go('menu'); }
+    if (s) $('#rHub').onclick = showHub; else { $('#rAgain').onclick = () => { raceCfg.seed++; raceCfg.env = G.makeEnv(raceCfg.gp, raceCfg.seed); raceCfg.grid = null; raceCfg.strat = null; raceCfg.qAI = null; showPre(raceCfg); }; $('#rMenu').onclick = () => go('menu'); }
   }
 
   // ---------- Temporada ----------

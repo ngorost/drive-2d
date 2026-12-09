@@ -1,6 +1,6 @@
 // Service worker: guarda todos los archivos del juego para poder jugar sin conexión.
 // Cambia VERSION al publicar una versión nueva para que los móviles la descarguen.
-const VERSION = 'drive2d-v5';
+const VERSION = 'drive2d-v6';
 const FILES = [
   './', 'index.html', 'manifest.json', 'icon.png',
   'js/core.js', 'js/track.js', 'js/sim.js', 'js/render.js', 'js/editor.js', 'js/app.js',

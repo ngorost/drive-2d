@@ -106,6 +106,7 @@
     buildRacingLine(T);
     buildPit(T, (runMid - startIdx + N) % N, pitLenSamples);
     buildCutZones(T);
+    buildCheckpoints(T);
     T.bbox = bbox(T);
     T.valid = validate(T);
     return T;
@@ -200,20 +201,34 @@
   }
   G.runsOf = runsOf;
 
-  // Trazada ideal de mínima curvatura ("goma elástica"): cada punto se acerca al punto medio
-  // de sus vecinos sin salirse del asfalto. Así salen fuera-dentro-fuera de forma natural.
+  // Trazada ideal de mínima curvatura: cada punto se coloca donde la curvatura con sus vecinos
+  // sea más uniforme (no donde el camino es más corto), sin salirse del asfalto. Así sale
+  // fuera-dentro-fuera: se abre antes de la curva, toca el vértice y aprovecha toda la salida.
   function buildRacingLine(T) {
     const N = T.N, half = C.W / 2 - 5, off = new Float32Array(N);
-    for (const [m, it] of [[48, 150], [24, 150], [12, 150], [6, 120], [3, 80]]) {
+    const qx = (i, o) => T.x[i] + T.nx[i] * o, qy = (i, o) => T.y[i] + T.ny[i] * o;
+    for (const [m, it] of [[24, 160], [12, 160], [6, 140], [3, 100]]) {
       for (let k = 0; k < it; k++) for (let i = 0; i < N; i++) {
-        const a = (i - m + N) % N, b = (i + m) % N;
-        const mx = (T.x[a] + T.nx[a] * off[a] + T.x[b] + T.nx[b] * off[b]) / 2;
-        const my = (T.y[a] + T.ny[a] * off[a] + T.y[b] + T.ny[b] * off[b]) / 2;
+        const a = (i - m + N) % N, b = (i + m) % N, a2 = (i - 2 * m + N) % N, b2 = (i + 2 * m) % N;
+        // Mínimo de |p[i-1] - 2p[i] + p[i+1]|² (curvatura) respecto a p[i].
+        const mx = (4 * (qx(a, off[a]) + qx(b, off[b])) - qx(a2, off[a2]) - qx(b2, off[b2])) / 6;
+        const my = (4 * (qy(a, off[a]) + qy(b, off[b])) - qy(a2, off[a2]) - qy(b2, off[b2])) / 6;
         const d = (mx - T.x[i]) * T.nx[i] + (my - T.y[i]) * T.ny[i];
-        off[i] = G.clamp(off[i] + (d - off[i]) * 0.6, -half, half);
+        off[i] = G.clamp(off[i] + (d - off[i]) * 0.5, -half, half);
       }
     }
     T.line = smoothArr(off, 2);
+    // Camino más corto pegado a los interiores (solo para detectar atajos, ver buildCutZones).
+    const sh = new Float32Array(N);
+    for (const [m, it] of [[48, 150], [24, 150], [12, 150], [6, 120], [3, 80]]) {
+      for (let k = 0; k < it; k++) for (let i = 0; i < N; i++) {
+        const a = (i - m + N) % N, b = (i + m) % N;
+        const mx = (qx(a, sh[a]) + qx(b, sh[b])) / 2, my = (qy(a, sh[a]) + qy(b, sh[b])) / 2;
+        const d = (mx - T.x[i]) * T.nx[i] + (my - T.y[i]) * T.ny[i];
+        sh[i] = G.clamp(sh[i] + (d - sh[i]) * 0.6, -half, half);
+      }
+    }
+    T.shortLine = smoothArr(sh, 2);
     // Curvatura de la trazada (para la velocidad de la IA).
     const ang = new Float32Array(N), lk = new Float32Array(N);
     const px = i => T.x[i] + T.nx[i] * T.line[i], py = i => T.y[i] + T.ny[i] * T.line[i];
@@ -226,12 +241,14 @@
   // saliéndose del asfalto (chicanes, horquillas...) y pone grava en esa zona interior.
   function buildCutZones(T) {
     const N = T.N, hw = C.W / 2, edge = hw + C.KERB * 0.6, p = T.pit;
-    const lx = i => T.x[i % N] + T.nx[i % N] * T.line[i % N], ly = i => T.y[i % N] + T.ny[i % N] * T.line[i % N];
-    const cum = new Float64Array(2 * N + 1);
-    for (let i = 1; i <= 2 * N; i++) cum[i] = cum[i - 1] + Math.hypot(lx(i) - lx(i - 1), ly(i) - ly(i - 1));
     const mark = [new Uint8Array(N), new Uint8Array(N)];
     const step = Math.max(1, Math.round(16 / T.ds));
     let zones = 0;
+    // Cuerdas desde la trazada ideal y desde el camino más corto (el que pisa los interiores).
+    for (const ln of [T.line, T.shortLine]) {
+    const lx = i => T.x[i % N] + T.nx[i % N] * ln[i % N], ly = i => T.y[i % N] + T.ny[i % N] * ln[i % N];
+    const cum = new Float64Array(2 * N + 1);
+    for (let i = 1; i <= 2 * N; i++) cum[i] = cum[i - 1] + Math.hypot(lx(i) - lx(i - 1), ly(i) - ly(i - 1));
     for (let i = 0; i < N; i += step) {
       for (let m = Math.round(40 / T.ds); m <= Math.round(480 / T.ds); m += step) {
         const j = i + m, ax = lx(i), ay = ly(i), bx = lx(j), by = ly(j);
@@ -245,6 +262,7 @@
         }
       }
     }
+    }
     for (const si of [0, 1]) {
       const side = si ? 1 : -1, arr = T.run[si];
       for (let i = 0; i < N; i++) if (mark[si][i]) for (let j = -3; j <= 3; j++) {
@@ -255,6 +273,34 @@
     }
     T.cutMarks = zones;
   }
+
+  // Puntos de control invisibles en el vértice de cada curva. Para que cuente la vuelta hay que
+  // pasar por todos, en orden. Por fuera de la curva da igual lo que te abras (es un error, no un
+  // atajo); por dentro hay margen (piano y un poco más), pero no se puede cruzar por el campo.
+  function buildCheckpoints(T) {
+    const N = T.N, cps = [];
+    for (const r of runsOf(T.kerb)) {
+      // Una zona de pianos puede tener varias curvas (chicane): se separa por el sentido de giro.
+      let j = 0;
+      while (j < r.len) {
+        const sg = Math.sign(T.ks[(r.s + j) % N]); let e = j;
+        while (e < r.len && Math.sign(T.ks[(r.s + e) % N]) === sg) e++;
+        let best = -1, bv = -Infinity, kmax = 0;
+        for (let q = j; q < e; q++) {
+          const i = (r.s + q) % N; kmax = Math.max(kmax, Math.abs(T.ks[i]));
+          const v = T.line[i] * sg; // el vértice: donde la trazada va más por dentro
+          if (v > bv) { bv = v; best = i; }
+        }
+        if (sg && e - j >= 4 && kmax > 1 / 420) cps.push({ i: best, side: sg });
+        j = e;
+      }
+    }
+    cps.sort((a, b) => a.i - b.i);
+    // Sin puntos pegados a la meta (la vuelta empieza y acaba ahí) ni demasiado juntos.
+    T.cps = cps.filter((c, k) => c.i > 12 && c.i < N - 12 && (k === 0 || c.i - cps[k - 1].i > 10));
+  }
+  G.CP_IN = C.KERB + 30;  // margen por dentro del vértice, más allá del borde del asfalto
+  G.CP_JUMP = 30;         // salto máximo de muestras entre dos pasos (más = te has teletransportado o atajado)
 
   // Calle de boxes: paralela a la recta principal, por el exterior.
   function buildPit(T, midIdx, lenS) {

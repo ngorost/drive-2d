@@ -68,9 +68,15 @@ const finishPlayer = `(()=>{const r=G.app.race; r.player.human=false; let n=0; w
   check(await ev('[...document.querySelectorAll("#resTable .code")].some(e=>e.textContent==="NPR") && document.querySelector("#resTable").textContent.includes("Nico Prueba")'), 'tabla con iniciales y nombre completo');
   const grid = await ev('G.app.cfg.grid');
   await click('#rRace'); await waitFor('document.querySelector("#sPre.on")');
-  await click('#preTyre .tyre[data-c=H]');
+  // Estrategia: varias opciones, la primera recomendada, con gráfico; se elige una que empiece con duro.
+  check(await ev('document.querySelectorAll("#preStrat .strat").length >= 3 && /Recomendada/.test(document.querySelector("#preStrat .strat").textContent)'), 'la previa propone estrategias con una recomendada');
+  check(await ev('(()=>{const c=document.querySelector("#preChart"); const d=c.getContext("2d").getImageData(0,0,c.width,c.height).data; let n=0; for(let i=3;i<d.length;i+=4) if(d[i]) n++; return n>500})()'), 'gráfico de ritmo por vuelta dibujado');
+  await ev('[...document.querySelectorAll("#preStrat .strat")].find(b=>b.querySelector(".seq i").textContent==="D").click(); true');
+  const stop0 = await ev('G.app.cfg.plan[0].laps');
+  await click('#preStops button[data-d="1"]');
+  check(await ev('G.app.cfg.plan[0].laps') === stop0 + 1, 'se puede mover la parada una vuelta');
   await click('#preGo'); await waitFor('G.app.race && !G.app.race.quali && G.app.race.state==="countdown"');
-  check(await ev('G.app.race.player.tyre.c') === 'H', 'sale con el neumático elegido (duro)');
+  check(await ev('G.app.race.player.tyre.c') === 'H' && await ev('G.app.race.player.plan[0].laps') === stop0 + 1, 'sale con la estrategia elegida (duro, parada movida)');
   check(JSON.stringify(await ev('G.app.race.cars.map(c=>c.did)')) === JSON.stringify(grid), 'la parrilla sigue el orden de la clasificación');
   const p0 = await ev('[G.app.race.player.x, G.app.race.player.y]'); await sleep(1500);
   const p1 = await ev('[G.app.race.player.x, G.app.race.player.y, G.app.race.state]');
@@ -102,9 +108,12 @@ const finishPlayer = `(()=>{const r=G.app.race; r.player.human=false; let n=0; w
   await waitFor('document.querySelector("#hSplit.on")', 3000);
   const rtx = await ev('document.querySelector("#hSplit").textContent');
   check(rs === 'líder' || (rtx.includes(rs) && /\+\d+\.\d\d/.test(rtx) && /delante/.test(rtx)), 'parcial de carrera con diferencia al de delante: ' + rtx);
-  // Pedir boxes desde el botón
-  await click('#bBox'); await click('#boxPick button[data-c=S]');
-  check(await ev('G.app.race.player.pitReq') === 'S', 'botón BOX pide parada con blandos');
+  // Botón BOX: cambia el neumático preparado para la próxima parada
+  const nc0 = await ev('G.app.race.player.nextComp');
+  await click('#bBox');
+  const nc1 = await ev('G.app.race.player.nextComp');
+  check(nc0 !== nc1 && await ev('document.querySelector("#bBoxT").textContent') === (nc1 === 'S' ? 'B' : 'D'), `botón BOX cambia el neumático de la próxima parada (${nc0} -> ${nc1})`);
+  await ev('G.app.race.player.pitReq = G.app.race.player.nextComp; true');
   // Pausa y continuar
   await click('#bPause'); check(await ev('!!document.querySelector("#sPause.on")'), 'pausa'); await click('#pResume');
   await ev(finishPlayer);
